@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idea boards</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💡</text></svg>">
+<link rel="stylesheet" href="/lib/mind.css">
+<link rel="stylesheet" href="/lib/table.css">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+
+<header>
+  <button id="toggle-list" class="quiet" aria-expanded="true" aria-controls="list">Ideas</button>
+  <div id="board-head" hidden>
+    <input id="title" aria-label="Title" maxlength="200" spellcheck="false">
+    <label id="tag-field">Tags <input id="tags" placeholder="work, travel" list="known-tags" spellcheck="false"></label>
+    <datalist id="known-tags"></datalist>
+    <button id="see-changes" class="quiet">Changes</button>
+    <button id="bin" class="quiet">Move to trash</button>
+  </div>
+  <span id="saved" role="status"></span>
+  <button id="shade" class="quiet">Dark</button>
+  <button id="toggle-tools" class="quiet" aria-expanded="true" aria-controls="tools">Translate and read</button>
+  <button id="ask" class="quiet" aria-label="How to use the app" title="How to use the app">?</button>
+</header>
+
+<div id="frame">
+  <nav id="list" aria-label="Your ideas">
+    <div class="new" role="group" aria-label="Start something new">
+      <button data-new="map">New map</button><button data-new="table">New table</button><button data-new="note">New note</button>
+    </div>
+    <input id="filter" type="search" placeholder="Search your ideas" aria-label="Search your ideas">
+    <label class="sort">Sort by <select id="sort"><option value="updated">Last changed</option><option value="created">Newest</option><option value="title">Name</option><option value="tag">Tag</option></select></label>
+    <div id="tag-list" role="group" aria-label="Show only these tags"></div>
+    <ul id="boards"></ul>
+    <p id="none" class="soft" hidden></p>
+    <details id="trash" hidden><summary></summary><ul></ul></details>
+  </nav>
+  <div class="split" data-side="list" role="separator" aria-orientation="vertical" aria-label="Width of the ideas list" tabindex="0"></div>
+
+  <main>
+    <div id="notice" role="alert" hidden><span></span><button class="quiet">Close</button></div>
+    <div id="editor"></div>
+    <div id="zoom" role="group" aria-label="Zoom" hidden><button data-do="zoomOut" aria-label="Zoom out">−</button><button data-do="zoomFit">Fit</button><button data-do="zoomIn" aria-label="Zoom in">+</button></div>
+    <div id="start" hidden>
+      <h1>What are you thinking about?</h1>
+      <p>Start with a map to branch out, a table to compare, or a note to get it down quickly.</p>
+      <div class="new"><button data-new="map">New map</button><button data-new="table">New table</button><button data-new="note">New note</button></div>
+    </div>
+  </main>
+
+  <div class="split" data-side="tools" role="separator" aria-orientation="vertical" aria-label="Width of the translate and read panel" tabindex="0"></div>
+  <aside id="tools" aria-label="Translate and read">
+    <div id="part" hidden>
+      <label for="part-text" id="part-label">Selected</label>
+      <textarea id="part-text" readonly rows="3"></textarea>
+      <div id="part-extras"><button id="drop-icon" class="quiet">Remove icon</button><button id="drop-picture" class="quiet">Remove picture</button></div>
+      <ul id="links"></ul>
+
+      <h2>Translate to</h2>
+      <div id="languages" role="group" aria-label="Translate to"></div>
+      <div id="translation" aria-live="polite"></div>
+
+      <h2><label for="query">Find reading</label></h2>
+      <form id="find"><input id="query" type="search" autocomplete="off"><button>Search</button></form>
+      <div id="found" aria-live="polite"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="icon-box" popover></div>
+<div id="colour-box" popover role="group" aria-label="Colour"></div>
+<div id="menu" popover role="menu"></div>
+<form id="link-box" popover aria-label="Web link"><input id="link" aria-label="Web address" placeholder="Paste a web address" autocomplete="off" spellcheck="false"><button>Add</button><p id="link-problem" class="soft" role="alert"></p></form>
+
+<dialog id="changes" aria-labelledby="changes-title"><header><h2 id="changes-title"></h2><button class="quiet" data-close>Close</button></header><div id="versions"></div></dialog>
+
+<dialog id="help" aria-labelledby="help-title">
+  <header><h2 id="help-title">How to use Idea boards</h2><button class="quiet" data-close>Close</button></header>
+  <div class="help">
+    <section><h3>Mind maps</h3><dl>
+      <dt>Move around</dt><dd>Hold left click on empty space and drag</dd>
+      <dt>Zoom</dt><dd><kbd>Ctrl</kbd> + mouse wheel, or − and + at the bottom right. Fit shows the whole map</dd>
+      <dt>Add a branch</dt><dd>Select a branch and press <kbd>Tab</kbd>, or <kbd>Enter</kbd> to add one beside it</dd>
+      <dt>Rename a branch</dt><dd>Double-click it, or press <kbd>F2</kbd></dd>
+      <dt>Add an idea that stands alone</dt><dd>Double-click empty space, or right-click there and pick New idea here</dd>
+      <dt>Connect two ideas</dt><dd>Select one and drag the dot below it onto the other. Let go on empty space to make a new idea there</dd>
+      <dt>Bend a string</dt><dd>Take hold of it anywhere and pull. Right-click it for a label, a colour, or to remove it</dd>
+      <dt>Move a branch</dt><dd>Drag it onto another branch to join it, or onto empty space to put it there on a string</dd>
+      <dt>Disconnect a branch</dt><dd>Right-click the branch or its line</dd>
+      <dt>Select nothing</dt><dd>Click empty space, or press <kbd>Esc</kbd></dd>
+      <dt>Delete a branch</dt><dd><kbd>Delete</kbd></dd>
+      <dt>Add a web link</dt><dd>Right-click a branch or a cell and pick Web link</dd>
+      <dt>Open a web link</dt><dd><kbd>Ctrl</kbd> + click the branch or cell. It opens in a new tab</dd>
+      <dt>Select several</dt><dd><kbd>Ctrl</kbd> + click branches that have no link, or hold right click on empty space and drag</dd>
+      <dt>Group or bracket</dt><dd>Right-click a branch</dd>
+    </dl></section>
+    <section><h3>Tables</h3><dl>
+      <dt>Fill a cell</dt><dd>Click it and type. <kbd>Enter</kbd> finishes, <kbd>Shift</kbd> + <kbd>Enter</kbd> starts a new line</dd>
+      <dt>Change a cell</dt><dd>Double-click it</dd>
+      <dt>Rows and columns</dt><dd>Right-click a cell or a column name to add or delete them</dd>
+      <dt>Rename a column</dt><dd>Click its name</dd>
+      <dt>Sort</dt><dd>Click the arrow beside a column name. The third click brings back your own order</dd>
+      <dt>Move a row</dt><dd>Drag the handle on its left</dd>
+    </dl></section>
+    <section><h3>Icons, pictures and colours</h3><dl>
+      <dt>In a map</dt><dd>Right-click a branch</dd>
+      <dt>In a table</dt><dd>Right-click a cell</dd>
+      <dt>Your own pictures</dt><dd>You can also paste a picture, or drop a file on a branch or cell</dd>
+      <dt>A picture in the empty space</dt><dd>Right-click there and pick Picture here, or drop a file there. Drag it to move it, drag its corner to resize it, press <kbd>Delete</kbd> to remove it</dd>
+      <dt>In a note</dt><dd><kbd>Windows</kbd> + <kbd>.</kbd> opens the emoji list</dd>
+    </dl></section>
+    <section><h3>Shortcuts</h3><dl>
+      <dt>Undo, redo</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd></dd>
+      <dt>Copy, cut, paste</dt><dd><kbd>Ctrl</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd> + <kbd>X</kbd>, <kbd>Ctrl</kbd> + <kbd>V</kbd>. Works between ideas, and with Excel. In a map, each pasted line becomes a branch</dd>
+    </dl></section>
+    <section><h3>Your ideas</h3><dl>
+      <dt>Rename, colour, delete</dt><dd>Right-click an idea in the list on the left</dd>
+      <dt>Bring back a deleted idea</dt><dd>Open Trash at the bottom of the list</dd>
+      <dt>See changes by date</dt><dd>Changes, at the top. You can go back to any earlier version there</dd>
+      <dt>Saving</dt><dd>Automatic. Everything stays in the app's data folder on this PC</dd>
+    </dl></section>
+    <section><h3>Translate and find reading</h3><dl>
+      <dt>Translate</dt><dd>Select a branch, a cell or words in a note, then pick a language on the right. To translate only some words, mark them in the box there</dd>
+      <dt>Find reading</dt><dd>Press Search. Short phrases find more. Attach keeps a link on the selected part</dd>
+    </dl></section>
+  </div>
+</dialog>
+<input id="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+</html>

@@ -182,6 +182,15 @@ export async function openMap(host, content, { onChange, onSelect, onMenu }) {
   }, true);
   host.addEventListener('pointercancel', () => { if (held?.moved && held.loose) follow({ x: 0, y: 0 }); release(); }, true);
 
+  // Ctrl and the left button draw a selection box too. The library allows one button for that, so it is swapped for this press only.
+  mind.selection._options.behaviour.triggers = [2, 0];
+  host.addEventListener('pointerdown', e => {
+    if (e.button || !(e.ctrlKey || e.metaKey) || e.target !== mind.container) return;
+    if (mind.currentArrow || mind.currentSummary || mind.currentGroup) mind.clearSelection(); // or Delete would remove that instead
+    mind.mouseSelectionButton = 0;
+  }, true);
+  host.addEventListener('pointerdown', () => { mind.mouseSelectionButton = 2; });
+
   // A plain click on one of several selected branches keeps only that one.
   let pressed;
   host.addEventListener('pointerdown', e => { pressed = [e.clientX, e.clientY]; }, true);

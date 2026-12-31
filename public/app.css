@@ -105,6 +105,30 @@ emoji-picker { --border-size: 0; --background: var(--sheet); --input-font-color:
 #menu p { margin: 0; padding: 5px 10px 6px; font-size: 14px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #menu button { display: block; width: 100%; text-align: left; border: 0; background: none; }
 #menu button:hover, #menu button:focus-visible { background: var(--pick); outline: none; }
+#word-box { width: 320px; max-height: 46vh; overflow: auto; }
+#word-box p { margin: 2px 4px 8px; }
+#word-box h3 { margin: 10px 4px 4px; font-size: 14px; font-weight: 400; color: var(--soft); }
+.words { display: flex; flex-wrap: wrap; gap: 5px; }
+.words button { padding: 4px 10px; }
+.words.three { min-height: 34px; }
+.also { display: flex; gap: 4px; margin-top: 6px; }
+.row { display: flex; gap: 6px; }
+.row select { flex: 1; min-width: 0; }
+#writing p { margin: 8px 0; }
+#writing .also { margin-left: -8px; }
+#writing blockquote { margin: 10px 0 8px; padding: 10px 12px; background: var(--sheet); border-radius: 7px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; }
+#writing blockquote.mine { background: none; border: 1px solid var(--line); color: var(--soft); max-height: 20vh; overflow: auto; }
+#rewritten > div { display: flex; gap: 6px; margin-top: 14px; }
+#deep-found button.quiet { margin-left: -8px; text-align: left; }
+mark { background: var(--pick); color: inherit; border-radius: 3px; }
+#style-box { width: min(640px, 92vw); }
+#style-form { display: grid; gap: 8px; justify-items: start; }
+#style-form label { font-weight: 600; margin-top: 8px; }
+#style-form p { margin: 0; }
+#style-form input, #style-form textarea, #samples { width: 100%; }
+#style-form textarea { resize: vertical; }
+#samples { display: grid; gap: 6px; }
+.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 #link-box:popover-open { display: grid; grid-template-columns: 300px auto; gap: 6px; }
 #link-problem { grid-column: 1 / -1; margin: 0; max-width: 360px; }
 #colour-box:popover-open { display: flex; gap: 6px; }
@@ -128,8 +152,11 @@ emoji-picker { --border-size: 0; --background: var(--sheet); --input-font-color:
 .free:hover .free-corner, .free:focus .free-corner { opacity: 1; }
 
 .note-host { display: flex; justify-content: center; overflow: auto; }
-.note-host textarea { flex: 0 1 780px; border: 0; border-radius: 0; background: var(--ground); font-size: 18px; line-height: 1.6; padding: 28px 32px; resize: none; }
-.note-host textarea:focus { outline: none; }
+.note { flex: 0 1 780px; min-width: 0; height: max-content; min-height: 100%; position: relative; font-size: 18px; line-height: 1.6; padding: 28px 32px 40vh; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note:focus { outline: none; }
+.note.blank::before { content: attr(data-empty); position: absolute; color: var(--soft); pointer-events: none; }
+::highlight(spelling) { text-decoration: underline wavy #d0533f 1.5px; }
+::highlight(grammar) { text-decoration: underline wavy #4478c4 1.5px; }
 
 .table-host.tabulator { position: absolute; inset: 0; background: var(--ground); border: 0; font-size: 15px; color: var(--ink); }
 .tabulator .tabulator-header, .tabulator .tabulator-header .tabulator-col, .tabulator .tabulator-header .tabulator-col.tabulator-sortable.tabulator-col-sorter-element:hover { background: var(--side); color: var(--ink); border-color: var(--line); }

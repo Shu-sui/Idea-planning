@@ -10,8 +10,10 @@
     "test": "node --test"
   },
   "dependencies": {
+    "compromise": "14.22.1",
     "emoji-picker-element": "1.30.2",
     "emoji-picker-element-data": "1.9.0",
+    "harper.js": "3.2.0",
     "mind-elixir": "6.1.0",
     "tabulator-tables": "6.7.1"
   }

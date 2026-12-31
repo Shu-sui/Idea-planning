@@ -2,6 +2,7 @@ import Picker from '/lib/picker.js';
 import { newMap, openMap } from '/map.js';
 import { newTable, openTable } from '/table.js';
 import { newNote, openNote } from '/note.js';
+import { writingHelp } from '/writing.js';
 
 const $ = id => document.getElementById(id);
 const KINDS = {
@@ -14,7 +15,7 @@ async function api(method, path, body, extra = {}) {
   let res;
   const raw = body instanceof Blob;
   try { res = await fetch(path, { method, body: raw ? body : body && JSON.stringify(body), ...extra }); }
-  catch { throw new Error('The app is not answering. Close this window and open Idea boards again.'); }
+  catch { if (extra.signal?.aborted) throw new Error('Stopped.'); throw new Error('The app is not answering. Close this window and open Idea boards again.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error ?? 'Something went wrong. Try again.'), { status: res.status });
   return data;
@@ -23,6 +24,8 @@ function say(text, bad = true) { $('notice').hidden = !text; $('notice').classLi
 $('notice').lastElementChild.onclick = () => say();
 // Every button goes through here, so no failure is silent.
 const guard = job => async (...args) => { try { await job(...args); } catch (e) { console.error(e); say(e.message); } };
+
+const help = writingHelp({ $, api, make, guard, note: () => editor });
 
 /* ---------- Saving ---------- */
 let all = { boards: [], trash: [] }, board = null, editor = null, dirty = false, saving = null, saveFailed = false, timer;
@@ -79,7 +82,7 @@ async function show(next) {
   $('board-head').hidden = false; $('zoom').hidden = next.type !== 'map';
   $('start').hidden = true;
   $('title').value = next.title; $('tags').value = next.tags.join(', ');
-  editor = await KINDS[next.type].open(host, next.content, { onChange: onEdit, onSelect, onMenu });
+  editor = await KINDS[next.type].open(host, next.content, { onChange: onEdit, onSelect, onMenu, mistakesIn: help.mistakesIn });
   board = next;
   rootText = editor.rootText?.();
   localStorage.last = next.id;
@@ -236,6 +239,7 @@ const looks = {
   link: at => { chosen('add a link'); $('link').value = ''; $('link-problem').textContent = 'For example www.example.com'; $('link-problem').className = 'soft'; openAt($('link-box'), at); $('link').focus(); },
 };
 function onMenu(e, what, extra) {
+  if (what === 'word' || what === 'mistake') return help[what](e, extra);
   if (what === 'free') return openMenu(e, 'Picture', ['Remove picture', extra]);
   if (what === 'string') return openMenu(e, 'String', ...extra);
   if (what === 'pickColour') return pickColour(e, extra);
@@ -357,10 +361,10 @@ $('editor').addEventListener('drop', e => {
 /* ---------- The selected part ---------- */
 let shownQuery = '', translating = 0, searching = 0;
 const short = text => text.replace(/\s+/g, ' ').trim();
-function resetPart() { translating++; searching++; $('translation').replaceChildren(); $('found').replaceChildren(); $('query').value = shownQuery = ''; $('part-text').value = ''; }
+function resetPart() { help.reset(); translating++; searching++; $('translation').replaceChildren(); $('found').replaceChildren(); $('query').value = shownQuery = ''; $('part-text').value = ''; }
 function onSelect() {
   const items = editor?.items() ?? [], text = items.map(i => i.text).filter(Boolean).join('\n');
-  $('part').hidden = !items.length;
+  $('part').hidden = !items.length; $('writing').hidden = board?.type !== 'note';
   if (!items.length) return;
   $('part-label').textContent = items.length > 1 ? `${items.length} parts selected` : board?.type === 'note' ? 'Selected text' : board?.type === 'map' ? 'Selected branch' : 'Selected cell';
   if ($('part-text').value !== text) {

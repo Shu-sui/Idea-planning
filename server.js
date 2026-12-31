@@ -7,7 +7,9 @@ import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promi
 import { extname, join } from 'node:path';
 import { compare } from './history.js';
 import { findReading } from './reading.js';
+import { synonyms } from './synonyms.js';
 import { translate } from './translate.js';
+import { check, describe, keep as keepWord, kept, removeStyle, restyle, saveStyle, suggest } from './writing.js';
 import { UserError } from './error.js';
 
 const PORT = process.env.PORT ?? 4322;
@@ -18,13 +20,14 @@ await Promise.all([BOARDS, TRASH, HISTORY, PICTURES].map(dir => mkdir(dir, { rec
 const lib = path => join(import.meta.dirname, 'node_modules', path);
 const page = name => join(import.meta.dirname, 'public', name);
 const FILES = {
-  '/': page('index.html'), '/app.css': page('app.css'), '/app.js': page('app.js'), '/map.js': page('map.js'), '/table.js': page('table.js'), '/note.js': page('note.js'), '/tsv.js': page('tsv.js'), '/pictures.js': page('pictures.js'), '/strings.js': page('strings.js'),
+  '/': page('index.html'), '/app.css': page('app.css'), '/app.js': page('app.js'), '/map.js': page('map.js'), '/table.js': page('table.js'), '/note.js': page('note.js'), '/tsv.js': page('tsv.js'), '/pictures.js': page('pictures.js'), '/strings.js': page('strings.js'), '/writing.js': page('writing.js'), '/checker.js': page('checker.js'),
   '/lib/mind.js': lib('mind-elixir/dist/MindElixir.js'), '/lib/mind.css': lib('mind-elixir/dist/MindElixir.css'), '/lib/mind-words.js': lib('mind-elixir/dist/i18n.js'),
   '/lib/table.js': lib('tabulator-tables/dist/js/tabulator_esm.min.mjs'), '/lib/table.css': lib('tabulator-tables/dist/css/tabulator_simple.min.css'),
   '/lib/picker.js': lib('emoji-picker-element/picker.js'), '/lib/database.js': lib('emoji-picker-element/database.js'),
+  ...Object.fromEntries(['index.js', 'binary.js', 'BinaryModule-DMhzYB6c.js', 'harper_wasm_bg.wasm'].map(f => [`/lib/harper/${f}`, lib(`harper.js/dist/${f}`)])),
   '/lib/emoji.json': lib('emoji-picker-element-data/en/emojibase/data.json'),
 };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json',
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.wasm': 'application/wasm',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 // No SVG: it can carry scripts.
 const PICTURE_TYPES = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' };
@@ -136,7 +139,7 @@ async function readBody(req, limit) {
 }
 const json = async req => { try { return JSON.parse(await readBody(req, 10_000_000)) ?? {}; } catch (e) { throw e instanceof UserError ? e : new UserError('Bad request.', 400); } };
 
-async function route(req, { pathname, searchParams }) {
+async function route(req, { pathname, searchParams }, signal) {
   const id = searchParams.get('id');
   switch (`${req.method} ${pathname}`) {
     case 'GET /api/boards': return list();
@@ -149,12 +152,21 @@ async function route(req, { pathname, searchParams }) {
     case 'POST /api/restore': return move(id, TRASH, BOARDS);
     case 'POST /api/picture': return addPicture(req);
     case 'POST /api/translate': return translate(await json(req));
+    case 'POST /api/synonyms': return synonyms(await json(req));
+    case 'POST /api/suggest': return suggest(await json(req), signal);
+    case 'POST /api/check': return check(await json(req), signal);
+    case 'POST /api/restyle': return restyle(await json(req), signal);
+    case 'POST /api/describe': return describe(await json(req), signal);
+    case 'GET /api/writing': return kept();
+    case 'POST /api/writing': return keepWord(await json(req));
+    case 'POST /api/style': return saveStyle(await json(req));
+    case 'POST /api/style-remove': return removeStyle(await json(req));
     case 'GET /api/reading': return findReading(searchParams.get('q'));
   }
   throw new UserError('Not found.', 404);
 }
 
-const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'" };
+const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'" };
 
 export const server = http.createServer(async (req, res) => {
   const send = (status, type, body, headers) => res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...HEADERS, ...headers }).end(body);
@@ -163,7 +175,10 @@ export const server = http.createServer(async (req, res) => {
     const host = `localhost:${req.socket.localPort}`;
     if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== `http://${host}`)) throw new UserError(`Open the app at http://${host}`, 403);
     const url = new URL(req.url, `http://${host}`);
-    if (url.pathname.startsWith('/api/')) return send(200, 'application/json', JSON.stringify(await route(req, url)));
+    // When the page gives up on an answer, the writing model stops working on it too.
+    const gone = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) gone.abort(); });
+    if (url.pathname.startsWith('/api/')) return send(200, 'application/json', JSON.stringify(await route(req, url, gone.signal)));
 
     const picture = url.pathname.match(/^\/pictures\/([0-9a-f]{32}\.\w+)$/)?.[1];
     const file = picture ? join(PICTURES, picture) : Object.hasOwn(FILES, url.pathname) && FILES[url.pathname];

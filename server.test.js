@@ -17,15 +17,27 @@ const backup = createServer((req, res) => {
 });
 await new Promise(done => backup.listen(0, '127.0.0.1', done));
 process.env.MYMEMORY_URL = `http://127.0.0.1:${backup.address().port}/get`;
+// Stands in for Ollama.
+let models = ['gemma4:e4b-it-qat', 'gemma4:12b-it-qat'].map(name => ({ name })), answer, asked;
+const ollama = createServer(async (req, res) => {
+  if (req.url === '/api/tags') return res.end(JSON.stringify({ models }));
+  let raw = ''; for await (const c of req) raw += c;
+  asked = JSON.parse(raw); res.end(JSON.stringify({ message: { content: typeof answer === 'string' ? answer : JSON.stringify(answer) } }));
+});
+await new Promise(done => ollama.listen(0, '127.0.0.1', done));
+process.env.OLLAMA_URL = `http://127.0.0.1:${ollama.address().port}`;
 const { server, words } = await import('./server.js');
 const { pieces } = await import('./translate.js');
 const { compare } = await import('./history.js');
 const { bendOf, bent, edge } = await import('./public/strings.js');
 const { fromTsv, toTsv } = await import('./public/tsv.js');
+const { changes, chunks, fitWord, nameOf, samplesFrom, worthShowing } = await import('./public/writing.js');
+const { synonyms } = await import('./synonyms.js');
+const { curly, doubts, locate } = await import('./writing.js');
 const { articlesFrom, booksFrom, wikiFrom } = await import('./reading.js');
 let base;
 before(async () => { await new Promise(done => server.listen(0, 'localhost', done)); base = `http://localhost:${server.address().port}`; });
-after(() => { backup.close(); backup.closeAllConnections(); server.close(); server.closeAllConnections(); rmSync(DATA, { recursive: true }); });
+after(() => { ollama.close(); ollama.closeAllConnections(); backup.close(); backup.closeAllConnections(); server.close(); server.closeAllConnections(); rmSync(DATA, { recursive: true }); });
 const call = async (method, path, body, headers) => {
   const res = await fetch(base + path, { method, headers, body: Buffer.isBuffer(body) ? body : body && JSON.stringify(body) });
   return { status: res.status, ...(await res.json()) };
@@ -153,9 +165,100 @@ test('other websites and paths outside the app are refused', async () => {
 });
 
 test('every file the page needs exists', async () => {
-  for (const path of ['/', '/app.css', '/app.js', '/map.js', '/table.js', '/note.js', '/tsv.js', '/pictures.js', '/strings.js', '/lib/mind.js', '/lib/mind.css', '/lib/mind-words.js', '/lib/table.js', '/lib/table.css', '/lib/picker.js', '/lib/database.js', '/lib/emoji.json'])
+  for (const path of ['/', '/app.css', '/app.js', '/map.js', '/table.js', '/note.js', '/tsv.js', '/pictures.js', '/strings.js', '/writing.js', '/checker.js', '/lib/harper/index.js', '/lib/harper/binary.js', '/lib/harper/BinaryModule-DMhzYB6c.js', '/lib/harper/harper_wasm_bg.wasm', '/lib/mind.js', '/lib/mind.css', '/lib/mind-words.js', '/lib/table.js', '/lib/table.css', '/lib/picker.js', '/lib/database.js', '/lib/emoji.json'])
     assert.equal((await fetch(base + path)).status, 200, path);
   assert.ok(existsSync(new URL('start.cmd', import.meta.url)));
+});
+
+test('synonyms: same form as the word, small words left out', async () => {
+  const get = async (before, word, after) => { const { groups, known } = await synonyms({ before, word, after }); return { known, words: groups.flatMap(g => g.words), part: groups[0]?.part }; };
+  assert.ok((await get('The train ', 'crept', ' in.')).words.includes('crawled'));
+  assert.ok((await get('The ', 'houses', ' burned.')).words.includes('homes'));
+  assert.ok((await get('It was ', 'happier', ' then.')).words.every(w => !w.includes('happiest')));
+  assert.equal((await get('He gave a ', 'bitter', ' laugh.')).part, 'adjective');
+  assert.ok((await get('She ', 'walked', ' home.')).words.every(w => w !== 'travelled'));
+  for (const word of ['he', 'constructor', 'Raskolnikov', '']) assert.equal((await get('', word, '')).known, false, word);
+});
+
+test('a synonym fits where the old word was', () => {
+  assert.deepEqual(fitWord('strange', 'odd', 'It was a '), { back: 'a ', text: 'an odd' });
+  assert.deepEqual(fitWord('odd', 'unique', 'An '), { back: 'An ', text: 'A unique' });
+  assert.deepEqual(fitWord('odd', 'honest', 'an '), { back: '', text: 'honest' });
+  assert.deepEqual(fitWord('Strange', 'odd', 'Banana '), { back: '', text: 'Odd' });
+  assert.equal(fitWord('odd', 'uninviting', 'an ').text, 'uninviting');
+});
+
+test('mistakes: taste, names, ignored ones and other languages are not underlined', () => {
+  const none = { dictionary: ['Marta'], ignored: [] }, spell = (line, word) => ({ from: line.indexOf(word), to: line.indexOf(word) + word.length, kind: 'Spelling' });
+  const line = 'Marta’s dog recieved it. then he slept. “Oh!” he said.';
+  const found = [spell(line, 'Marta’s'), spell(line, 'recieved'), { from: 0, to: 9, kind: 'Readability' }, { ...spell(line, 'then'), kind: 'Capitalization' }, { ...spell(line, 'he said'), kind: 'Capitalization' }];
+  assert.deepEqual(worthShowing(line, found, none).map(m => line.slice(m.from, m.to)), ['recieved', 'then']);
+  assert.equal(worthShowing(line, found, { dictionary: ['marta'], ignored: [nameOf(line, found[1])] }).length, 1);
+  const finnish = 'Olen nyt kotona ja luen';
+  assert.equal(worthShowing(finnish, finnish.split(' ').map(w => spell(finnish, w)), none).length, 0);
+});
+
+test('a version shows which words are new, and nothing is lost', () => {
+  const parts = changes('The dog was asleep.', 'The old dog lay  asleep.');
+  assert.equal(parts.map(p => p.text).join(''), 'The old dog lay  asleep.');
+  assert.deepEqual(parts.filter(p => p.fresh).map(p => p.text.trim()), ['old', 'lay']);
+});
+
+test('a long note is checked in parts that know their place', () => {
+  const text = `First line. Second one.\n\n${'A sentence here. '.repeat(400)}\n${'x'.repeat(6000)}`, lines = text.split('\n');
+  const parts = chunks(text);
+  for (const c of parts) { assert.ok(c.map(p => p.text).join('\n').length <= 2600); for (const p of c) { assert.ok(lines.includes(p.line)); assert.equal(p.line.slice(p.at, p.at + p.text.length), p.text); } }
+  assert.equal(parts.flat().map(p => p.text).join('').length, text.replaceAll('\n', '').length);
+  assert.deepEqual(chunks('\n \n'), []);
+});
+
+test('samples from a book: no licence text, whole sentences', () => {
+  const book = `Licence *** START OF THE BOOK ***\r\n\r\n${Array.from({ length: 80 }, (_, i) => `Part ${i}. ${'The wind\r\nmoved in the trees. '.repeat(14)}`.trim()).join('\r\n\r\n')}\r\n\r\n*** END OF THE BOOK *** Licence`;
+  const found = samplesFrom(book);
+  assert.equal(new Set(found).size, 3);
+  for (const s of found) { assert.ok(s.length >= 250 && s.length <= 1000 && s.endsWith('.')); assert.doesNotMatch(s, /Licence|\*|\r/); }
+  assert.deepEqual(samplesFrom('Too short.'), []);
+});
+
+test('writing model: mistakes are found again in the text, wrong answers dropped', () => {
+  const text = '“Your not here,” he said. It was to late.', part = { segment: text.slice(26), index: 26 };
+  const m = locate({ segment: text.slice(0, 26), index: 0 }, { wrong: '"Your', right: '"You\'re' }, text);
+  assert.equal(text.slice(0, m.from) + m.fix + text.slice(m.to), '“You\'re not here,” he said. It was to late.');
+  const late = locate(part, { wrong: 'to late', right: 'too late' }, text);
+  assert.deepEqual([text.slice(late.from, late.to), late.fix], ['to', 'too']);
+  for (const bad of [{ wrong: 'late', right: 'late' }, { wrong: 'gone', right: 'went' }, { wrong: 'at', right: 'on' }, { wrong: '', right: 'x' }]) assert.equal(locate(part, bad, text), null);
+  assert.equal(curly('"No," she said—"go."'), '“No,” she said—“go.”');
+});
+
+test('writing model: a version that copies a sample or changes a name says so', () => {
+  assert.deepEqual(doubts('Anna slept.', "It was Anna's sleep.", []), []);
+  assert.deepEqual(doubts('Then Anna saw 3 men.', 'Then Maria saw men.', []), ['Leaves out Anna, 3', 'Adds Maria']);
+  assert.match(doubts('He left.', 'He crept like a cat and slipped.', ['would creep down. He crept like a cat, and slipped out'])[0], /Uses words from a sample/);
+});
+
+test('writing model: spaces and quotes kept, online models and broken answers refused', async () => {
+  const restyle = body => call('POST', '/api/restyle', { before: '', after: '', style: 'plain', ...body });
+  answer = { versions: ['“Go,” he said.', '“Go,” he said.', 'It’s time, he said.'] };
+  assert.deepEqual((await restyle({ text: ' "Leave," he said. ' })).versions.map(v => v.text), [' "Go," he said. ', " It's time, he said. "]);
+  assert.equal(asked.think, false);
+  assert.equal((await restyle({ text: 'x', style: 'gone' })).status, 404);
+  assert.equal((await restyle({ text: 'x'.repeat(1300) })).status, 400);
+  answer = '{"versions": ["cut';
+  assert.match((await restyle({ text: 'Hello.' })).error, /incomplete/);
+  const good = models;
+  models = good.map(m => ({ ...m, remote_host: 'https://ollama.com' })); assert.match((await restyle({ text: 'Hello.' })).error, /not sent/);
+  models = []; assert.match((await restyle({ text: 'Hello.' })).error, /not installed/);
+  models = good;
+});
+
+test('own words and styles are kept, two at once lose nothing', async () => {
+  await Promise.all(['Marta', 'Rask', 'Marta'].map(value => call('POST', '/api/writing', { list: 'dictionary', value })));
+  assert.equal((await call('POST', '/api/writing', { list: 'styles', value: 'x' })).status, 400);
+  const made = await call('POST', '/api/style', { name: ' Mine ', about: 'Dry.', passages: ['One.', ' '] });
+  await call('POST', '/api/style', { id: made.id, name: 'Mine too', about: 'Dry.', passages: [] });
+  const now = await call('GET', '/api/writing');
+  assert.deepEqual(now.dictionary.sort(), ['Marta', 'Rask']); assert.deepEqual(now.styles.map(s => [s.name, s.passages]), [['Mine too', []]]);
+  await call('POST', '/api/style-remove', { id: made.id }); assert.equal((await call('GET', '/api/writing')).styles.length, 0);
 });
 
 test('translation: order kept, unknown language refused', async () => {

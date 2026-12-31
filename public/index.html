@@ -20,7 +20,7 @@
   </div>
   <span id="saved" role="status"></span>
   <button id="shade" class="quiet">Dark</button>
-  <button id="toggle-tools" class="quiet" aria-expanded="true" aria-controls="tools">Translate and read</button>
+  <button id="toggle-tools" class="quiet" aria-expanded="true" aria-controls="tools">Tools</button>
   <button id="ask" class="quiet" aria-label="How to use the app" title="How to use the app">?</button>
 </header>
 
@@ -49,13 +49,25 @@
     </div>
   </main>
 
-  <div class="split" data-side="tools" role="separator" aria-orientation="vertical" aria-label="Width of the translate and read panel" tabindex="0"></div>
-  <aside id="tools" aria-label="Translate and read">
+  <div class="split" data-side="tools" role="separator" aria-orientation="vertical" aria-label="Width of the tools panel" tabindex="0"></div>
+  <aside id="tools" aria-label="Tools">
     <div id="part" hidden>
       <label for="part-text" id="part-label">Selected</label>
       <textarea id="part-text" readonly rows="3"></textarea>
       <div id="part-extras"><button id="drop-icon" class="quiet">Remove icon</button><button id="drop-picture" class="quiet">Remove picture</button></div>
       <ul id="links"></ul>
+
+      <div id="writing" hidden>
+        <h2><label for="style">Rewrite in a style</label></h2>
+        <div class="row"><select id="style"></select><button id="rewrite">Rewrite</button></div>
+        <div class="also"><button id="new-style" class="quiet">New style</button><button id="edit-style" class="quiet" hidden>Edit this style</button></div>
+        <div id="rewritten" aria-live="polite"></div>
+
+        <h2>Grammar</h2>
+        <button id="deeper">Check deeper</button>
+        <p class="soft">Finds mistakes that the underlines miss. Checks the lines you selected, or the whole note.</p>
+        <div id="deep-found" aria-live="polite"></div>
+      </div>
 
       <h2>Translate to</h2>
       <div id="languages" role="group" aria-label="Translate to"></div>
@@ -71,9 +83,24 @@
 <div id="icon-box" popover></div>
 <div id="colour-box" popover role="group" aria-label="Colour"></div>
 <div id="menu" popover role="menu"></div>
+<div id="word-box" popover role="group" aria-label="Words"></div>
 <form id="link-box" popover aria-label="Web link"><input id="link" aria-label="Web address" placeholder="Paste a web address" autocomplete="off" spellcheck="false"><button>Add</button><p id="link-problem" class="soft" role="alert"></p></form>
 
 <dialog id="changes" aria-labelledby="changes-title"><header><h2 id="changes-title"></h2><button class="quiet" data-close>Close</button></header><div id="versions"></div></dialog>
+
+<dialog id="style-box" aria-labelledby="style-title">
+  <header><h2 id="style-title"></h2><button class="quiet" data-close>Close</button></header>
+  <form id="style-form">
+    <label for="style-name">Name</label><input id="style-name" maxlength="80" required autocomplete="off">
+    <p class="soft">Import a book or your own chapters as a plain text file, paste samples yourself, or only describe the style. Two to four samples work best. They stay on this PC.</p>
+    <div class="row"><button type="button" id="import-text">Import a text file</button><button type="button" id="other-samples" hidden>Pick other samples</button></div>
+    <div id="samples" role="group" aria-label="Samples"></div>
+    <label for="style-about">What the style is like</label><textarea id="style-about" rows="4" maxlength="1500" placeholder="Short sentences. Dry humor. The narrator notices hands and weather."></textarea>
+    <button type="button" id="describe-style">Describe it from the samples</button>
+    <p id="style-problem" role="status"></p>
+    <div class="row"><button class="main">Save style</button><button type="button" id="delete-style" class="quiet">Delete</button></div>
+  </form>
+</dialog>
 
 <dialog id="help" aria-labelledby="help-title">
   <header><h2 id="help-title">How to use Idea boards</h2><button class="quiet" data-close>Close</button></header>
@@ -94,6 +121,15 @@
       <dt>Open a web link</dt><dd><kbd>Ctrl</kbd> + click the branch or cell. It opens in a new tab</dd>
       <dt>Select several</dt><dd>Hold <kbd>Ctrl</kbd> and drag a box around them, starting on empty space. <kbd>Ctrl</kbd> + click adds or removes one that has no web link. Then drag, colour or delete them together</dd>
       <dt>Group or bracket</dt><dd>Right-click a branch</dd>
+    </dl></section>
+    <section><h3>Writing in a note</h3><dl>
+      <dt>Find a synonym</dt><dd>Click a word. Click one of the three to use it, or More for others. Keep typing and they go away</dd>
+      <dt>Fix a mistake</dt><dd>Click an underlined word. Ignore hides that one for good. Add to dictionary is for names and words of your own</dd>
+      <dt>Without the mouse</dt><dd><kbd>Ctrl</kbd> + <kbd>.</kbd> opens the same box for the word at the cursor</dd>
+      <dt>Check deeper</dt><dd>In Tools. Slower, but finds more</dd>
+      <dt>Rewrite in a style</dt><dd>Select a sentence or part of one, pick a style in Tools and press Rewrite. New words are marked. Your text changes only when you press Replace</dd>
+      <dt>Add a style</dt><dd>New style, in Tools. Import a text file, for example a book from Project Gutenberg</dd>
+      <dt>Private</dt><dd>All of this runs on this PC with Ollama. English only, American spelling</dd>
     </dl></section>
     <section><h3>Tables</h3><dl>
       <dt>Fill a cell</dt><dd>Click it and type. <kbd>Enter</kbd> finishes, <kbd>Shift</kbd> + <kbd>Enter</kbd> starts a new line</dd>
@@ -123,8 +159,11 @@
     <section><h3>Translate and find reading</h3><dl>
       <dt>Translate</dt><dd>Select a branch, a cell or words in a note, then pick a language on the right. To translate only some words, mark them in the box there</dd>
       <dt>Find reading</dt><dd>Press Search. Short phrases find more. Attach keeps a link on the selected part</dd>
+      <dt>Online</dt><dd>These two send the text you selected or typed to online services</dd>
     </dl></section>
+    <section><h3>Credits</h3><p class="soft">Synonyms: <a href="https://en-word.net" target="_blank" rel="noreferrer">Open English WordNet</a> 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, shortened for this app. It builds on Princeton WordNet. Grammar: Harper. Style samples: Constance Garnett and C. K. Scott Moncrieff's translations, from Project Gutenberg.</p></section>
   </div>
 </dialog>
+<input id="text-file" type="file" accept=".txt,text/plain" hidden>
 <input id="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
 </html>
